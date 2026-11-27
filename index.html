@@ -61,6 +61,7 @@
         .close { position: absolute; top: 20px; right: 40px; color: #fff; font-size: 40px; font-weight: bold; cursor: pointer; transition: color 0.2s; }
         .close:hover { color: #e74c3c; }
         #tabelaWrapper { display: none; }
+        .data-cell { text-align: center; white-space: nowrap; font-weight: bold; }
     </style>
 </head>
 <body>
@@ -119,10 +120,11 @@
                 <thead>
                     <tr>
                         <th width="5%">Nº</th>
-                        <th width="15%">Equipamento</th>
-                        <th width="30%">De</th>
-                        <th width="30%">Para</th>
-                        <th width="20%">Evidência Visual / Observação</th>
+                        <th width="10%">Data</th>
+                        <th width="13%">Equipamento</th>
+                        <th width="28%">De</th>
+                        <th width="28%">Para</th>
+                        <th width="16%">Evidência Visual / Observação</th>
                     </tr>
                 </thead>
                 <tbody id="tabelaBody"></tbody>
@@ -153,7 +155,24 @@
     const tbody = document.getElementById('tabelaBody');
 
     // ==========================================
-    // 1. LÓGICA DE LOGIN (VIA FUNÇÃO RPC SEGURA)
+    // FUNÇÃO AUXILIAR: FORMATAÇÃO DE DATA
+    // ==========================================
+    function formatarData(valor) {
+        if (!valor) return '-';
+        const str = String(valor).trim();
+
+        // Se vier no formato ISO (YYYY-MM-DD)
+        const isoMatch = str.match(/^(\d{4})-(\d{2})-(\d{2})/);
+        if (isoMatch) {
+            const [, ano, mes, dia] = isoMatch;
+            return `${dia}/${mes}/${ano}`;
+        }
+        // Se já vier no formato brasileiro (DD/MM/YYYY)
+        return str;
+    }
+
+    // ==========================================
+    // 1. LÓGICA DE LOGIN
     // ==========================================
     async function fazerLogin() {
         const email = document.getElementById('loginUser').value.trim();
@@ -225,7 +244,6 @@
     // ==========================================
     async function carregarDados() {
         try {
-            // ✅ CORRIGIDO: Ordenando pela coluna 'num' e não 'contagem'
             const response = await fetch(`${SUPABASE_URL}/rest/v1/relatorio_eletrico?select=*&order=num.asc`, {
                 headers: {
                     'apikey': SUPABASE_ANON_KEY,
@@ -239,10 +257,8 @@
             tbody.innerHTML = ''; 
 
             data.forEach(item => {
-                // Usa o grupo do banco para definir a cor
                 const corGrupo = `bg-grupo-${item.grupo || 1}`;
                 
-                // Monta as URLs das imagens
                 const urlFotoDe = item.foto_de ? `${SUPABASE_URL}/storage/v1/object/public/${BUCKET_NAME}/${item.foto_de}` : null;
                 const urlFotoPara = item.foto_para ? `${SUPABASE_URL}/storage/v1/object/public/${BUCKET_NAME}/${item.foto_para}` : null;
 
@@ -253,6 +269,7 @@
                 tr.className = corGrupo;
                 tr.innerHTML = `
                     <td style="text-align:center; font-weight:bold;">${item.num}</td>
+                    <td class="data-cell">${formatarData(item.data)}</td>
                     <td>${item.equipamento}</td>
                     <td>
                         <div class="cell-content">
@@ -312,10 +329,11 @@
 
             worksheet.columns = [
                 { header: 'Nº', key: 'num', width: 6 },
+                { header: 'Data', key: 'data', width: 12 },
                 { header: 'Equipamento', key: 'equip', width: 25 },
-                { header: 'De', key: 'de', width: 45 },
-                { header: 'Para', key: 'para', width: 45 },
-                { header: 'Evidência Visual / Obs', key: 'obs', width: 50 }
+                { header: 'De', key: 'de', width: 40 },
+                { header: 'Para', key: 'para', width: 40 },
+                { header: 'Evidência Visual / Obs', key: 'obs', width: 45 }
             ];
 
             const headerRow = worksheet.getRow(1);
@@ -333,15 +351,16 @@
             for (let i = 0; i < rows.length; i++) {
                 const tr = rows[i];
                 const tds = tr.querySelectorAll('td');
-                if(tds.length < 5) continue; 
+                if(tds.length < 6) continue; 
 
-                const num = tds[0].innerText;
-                const equip = tds[1].innerText;
-                const de = tds[2].querySelector('.text-content').innerText;
-                const para = tds[3].querySelector('.text-content').innerText;
-                const obs = tds[4].innerText;
+                const num   = tds[0].innerText;
+                const data  = tds[1].innerText;
+                const equip = tds[2].innerText;
+                const de    = tds[3].querySelector('.text-content').innerText;
+                const para  = tds[4].querySelector('.text-content').innerText;
+                const obs   = tds[5].innerText;
 
-                const row = worksheet.addRow([num, equip, de, para, obs]);
+                const row = worksheet.addRow([num, data, equip, de, para, obs]);
                 row.height = 50;
 
                 let bgColor = 'FFFFFFFF';
@@ -357,8 +376,8 @@
                 row.eachCell((cell, colNumber) => {
                     cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: bgColor } };
                     cell.border = { top: {style:'thin', color: {argb:'FFBDC3C7'}}, left: {style:'thin', color: {argb:'FFBDC3C7'}}, bottom: {style:'thin', color: {argb:'FFBDC3C7'}}, right: {style:'thin', color: {argb:'FFBDC3C7'}} };
-                    if (colNumber === 1) cell.alignment = { vertical: 'middle', horizontal: 'center' };
-                    if (colNumber === 3 || colNumber === 4) cell.alignment = { vertical: 'middle', horizontal: 'left' };
+                    if (colNumber === 1 || colNumber === 2) cell.alignment = { vertical: 'middle', horizontal: 'center' };
+                    if (colNumber === 4 || colNumber === 5) cell.alignment = { vertical: 'middle', horizontal: 'left' };
                 });
 
                 const imgElements = tr.querySelectorAll('img.img-thumb');
@@ -366,7 +385,8 @@
                     const imgElement = imgElements[j];
                     if (imgElement.src.includes('placehold.co')) continue;
 
-                    const colNum = (j === 0) ? 3 : 4; // Coluna 3 para "De", Coluna 4 para "Para"
+                    // Coluna 4 = "De", Coluna 5 = "Para"
+                    const colNum = (j === 0) ? 4 : 5;
 
                     try {
                         const response = await fetch(imgElement.src, {
